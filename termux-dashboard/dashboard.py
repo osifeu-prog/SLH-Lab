@@ -224,6 +224,15 @@ async function loadHistory(){
     }
   }catch(e){console.error(e)}
 }
+fetch('/api/me').then(r=>r.json()).then(m=>{
+  if(m.role==='view'){
+    ['cmd-input','procs','files','svc-output'].forEach(id=>{
+      const e=document.getElementById(id);
+      const k=e&&e.closest('.card');
+      if(k)k.style.display='none';
+    });
+  }
+}).catch(()=>{});
 update(); loadProcs(); loadFiles();
 setRange('1h');
 setInterval(loadHistory,30000);
@@ -277,15 +286,42 @@ def get_network():
         pass
     return result
 
+import hmac
+VIEW_PASS = os.environ.get("VIEW_PASS", "")
+VIEW_PATHS = ("/", "/api/stats", "/api/history", "/api/me")
+
+def _eq(a, b):
+    return bool(a) and bool(b) and hmac.compare_digest(a.encode(), b.encode())
+
+def get_role():
+    g = request.headers.get("X-Pass") or request.args.get("pass") or request.cookies.get("dp") or ""
+    if _eq(g, PASSWORD):
+        return "admin"
+    if _eq(g, VIEW_PASS):
+        return "view"
+    return None
+
 def check_auth():
-    if not PASSWORD:
-        return True
-    return request.headers.get("X-Pass") == PASSWORD or request.args.get("pass") == PASSWORD
+    return get_role() is not None
 
 @app.before_request
 def auth():
-    if not check_auth():
+    r = get_role()
+    if r is None:
         return jsonify({"error": "unauthorized"}), 401
+    if r == "view" and request.path not in VIEW_PATHS:
+        return jsonify({"error": "forbidden"}), 403
+
+@app.after_request
+def _set_cookie(resp):
+    p = request.args.get("pass")
+    if p and get_role():
+        resp.set_cookie("dp", p, httponly=True, samesite="Lax", max_age=30 * 86400)
+    return resp
+
+@app.route("/api/me")
+def api_me():
+    return jsonify({"role": get_role()})
 
 @app.route("/")
 def index():
