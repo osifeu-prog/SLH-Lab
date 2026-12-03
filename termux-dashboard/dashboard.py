@@ -7,6 +7,8 @@ import helpers_android as _ha
 
 app = Flask(__name__)
 PASSWORD = os.environ.get("PANEL_PASS", "")
+if not PASSWORD:
+    raise SystemExit("PANEL_PASS לא מוגדר - הדשבורד מסרב לעלות בלי סיסמה")
 PORT = int(os.environ.get("PORT", 5000))
 HOME = os.path.expanduser("~")
 
